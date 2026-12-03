@@ -332,7 +332,7 @@ $result = $conn->query($sql);
                         <th>No HP</th>
                         <th>Pekerjaan</th>
                         <th>Regional</th>
-                        <th>Gereja</th>
+                        <th>Denominasi &amp; Gereja</th>
                         <th>Aksi</th>
                     </tr>
                 </thead>
@@ -358,7 +358,7 @@ $result = $conn->query($sql);
                             echo "<td>" . htmlspecialchars($row['no_hp']) . "</td>";
                             echo "<td>" . $status . "<br><small style='color:#718096;'>" . $usaha . "</small></td>";
                             echo "<td>" . $reg . "</td>";
-                            echo "<td>" . htmlspecialchars($row['gereja']) . "</td>";
+                            echo "<td>" . ($agama !== '' ? $agama : '-') . "<br><small style='color:#718096;'>" . htmlspecialchars($row['gereja'] ?? '-') . "</small></td>";
                             
                             echo "<td>";
                             echo "<div class='action-buttons'>";
