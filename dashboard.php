@@ -185,6 +185,16 @@ $result = $conn->query($sql);
         /* Efek Sembunyi/Tampil Baris Tabel */
         .hidden-row { display: none !important; }
 
+        /* Pagination */
+        .pagination-bar { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; padding:18px 20px; border-top:1px solid #E2E8F0; }
+        .pagination-summary { color:#718096; font-size:.85rem; }
+        .pagination-controls { display:flex; flex-wrap:wrap; align-items:center; gap:6px; }
+        .pagination-btn { border:1px solid #E2E8F0; background:white; color:#0A1F44; border-radius:6px; padding:8px 12px; font:600 .85rem 'Inter',sans-serif; cursor:pointer; }
+        .pagination-btn:hover:not(:disabled) { background:#F1F5F9; }
+        .pagination-btn[aria-current="page"] { background:#0A1F44; color:white; border-color:#0A1F44; }
+        .pagination-btn:disabled { opacity:.45; cursor:default; }
+        .pagination-ellipsis { color:#718096; padding:0 4px; }
+
         /* Responsif Mobile */
         @media (max-width: 768px) {
             .filter-toolbar { flex-direction: column; align-items: stretch; }
@@ -342,7 +352,7 @@ $result = $conn->query($sql);
                             $waktu_utc = strtotime($row['waktu_daftar']);
                             $waktu_wib = $waktu_utc + (7 * 3600); // 7 jam * 3600 detik
                             
-                            echo "<tr class='data-row' data-status='{$status}' data-usaha='{$usaha}' data-regional='{$reg}' data-kristen='{$agama}' data-search='" . strtolower($nama_email) . "'>";
+                            echo "<tr class='data-row" . ($no > 20 ? " hidden-row" : "") . "' data-status='{$status}' data-usaha='{$usaha}' data-regional='{$reg}' data-kristen='{$agama}' data-search='" . strtolower($nama_email) . "'>";
                             echo "<td>" . $no++ . "</td>";
                             echo "<td><strong>" . htmlspecialchars($row['nama']) . "</strong><br><small style='color:#718096;'>" . htmlspecialchars($row['email']) . "</small></td>";
                             echo "<td>" . htmlspecialchars($row['no_hp']) . "</td>";
@@ -416,11 +426,16 @@ $result = $conn->query($sql);
                             echo "</tr>";
                         }
                     } else {
-                        echo "<tr><td colspan='7' style='text-align:center;'>Belum ada data pendaftar.</td></tr>";
+                        echo "<tr id='emptyDatabase'><td colspan='7' style='text-align:center;'>Belum ada data pendaftar.</td></tr>";
                     }
                     ?>
+                    <tr id="emptyFilter" hidden><td colspan="7" style="text-align:center;">Tidak ada anggota yang sesuai dengan filter.</td></tr>
                 </tbody>
             </table>
+            <div class="pagination-bar">
+                <span id="paginationSummary" class="pagination-summary" role="status" aria-live="polite"></span>
+                <nav id="paginationControls" class="pagination-controls" aria-label="Halaman daftar anggota"></nav>
+            </div>
         </div>
     </div>
 
@@ -440,6 +455,65 @@ $result = $conn->query($sql);
             }
         }
 
+        // Pagination dilakukan terhadap seluruh hasil filter, bukan hanya halaman aktif.
+        const perPage = 20;
+        let currentPage = 1;
+        let filteredRows = [];
+
+        function renderPagination(page) {
+            const total = filteredRows.length;
+            const totalPages = Math.max(1, Math.ceil(total / perPage));
+            currentPage = Math.max(1, Math.min(page, totalPages));
+            const start = (currentPage - 1) * perPage;
+            const end = Math.min(start + perPage, total);
+
+            document.querySelectorAll('.data-row').forEach(function(row) {
+                row.classList.add('hidden-row');
+                const detail = row.nextElementSibling;
+                if (detail && detail.classList.contains('detail-row')) detail.style.display = 'none';
+                const btn = row.querySelector('.btn-detail');
+                if (btn) {
+                    btn.classList.remove('active');
+                    btn.innerHTML = '<i class="fas fa-chevron-down"></i> Detail';
+                }
+            });
+            filteredRows.slice(start, end).forEach(function(row, index) {
+                row.classList.remove('hidden-row');
+                row.cells[0].textContent = start + index + 1;
+            });
+            document.getElementById('emptyFilter').hidden = total !== 0 || !!document.getElementById('emptyDatabase');
+            document.getElementById('paginationSummary').textContent = total
+                ? `Menampilkan ${start + 1}–${end} dari ${total} anggota`
+                : 'Menampilkan 0 anggota';
+
+            const controls = document.getElementById('paginationControls');
+            controls.replaceChildren();
+            function addButton(label, target, disabled, active = false) {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'pagination-btn';
+                btn.textContent = label;
+                btn.disabled = disabled;
+                if (active) btn.setAttribute('aria-current', 'page');
+                btn.addEventListener('click', () => renderPagination(target));
+                controls.appendChild(btn);
+            }
+            if (!total) return;
+            addButton('‹ Sebelumnya', currentPage - 1, currentPage === 1);
+            const pages = [...new Set([1, totalPages, currentPage - 1, currentPage, currentPage + 1])]
+                .filter(p => p >= 1 && p <= totalPages).sort((a,b) => a-b);
+            pages.forEach(function(p, i) {
+                if (i && p - pages[i-1] > 1) {
+                    const dots = document.createElement('span');
+                    dots.className = 'pagination-ellipsis';
+                    dots.textContent = '…';
+                    controls.appendChild(dots);
+                }
+                addButton(String(p), p, false, p === currentPage);
+            });
+            addButton('Berikutnya ›', currentPage + 1, currentPage === totalPages);
+        }
+
         // 2. Fungsi Filter Terpadu
         function terapkanFilter() {
             var searchText = document.getElementById('searchInput').value.toLowerCase();
@@ -452,6 +526,7 @@ $result = $conn->query($sql);
 
             var rows = document.querySelectorAll('.data-row');
             
+            filteredRows = [];
             rows.forEach(function(row) {
                 var rowStatus = row.getAttribute('data-status');
                 var rowUsaha = row.getAttribute('data-usaha');
@@ -470,12 +545,9 @@ $result = $conn->query($sql);
                 if (filterKristen && rowKristen !== filterKristen) match = false;
                 if (filterRegional && rowRegional !== filterRegional) match = false;
 
-                if (match) {
-                    row.classList.remove('hidden-row');
-                } else {
-                    row.classList.add('hidden-row');
-                }
+                if (match) filteredRows.push(row);
             });
+            renderPagination(1);
         }
 
         // 3. Fungsi Klik Infografis
@@ -511,11 +583,11 @@ $result = $conn->query($sql);
             window.currentInfoKategori = 'all';
             window.currentInfoNilai = '';
 
-            var rows = document.querySelectorAll('.data-row');
-            rows.forEach(function(row) {
-                row.classList.remove('hidden-row');
-            });
+            terapkanFilter();
         }
+
+        // Inisialisasi halaman pertama
+        terapkanFilter();
     </script>
 </body>
 </html>
